@@ -16316,6 +16316,30 @@ fn test_lambdas() {
 }
 
 #[test]
+fn test_python_style_lambdas() {
+    // The Python-style `lambda` keyword syntax is only enabled for dialects
+    // that opt in via `supports_python_style_lambda_functions` (DuckDB and the
+    // Generic dialect), independently of the arrow syntax.
+    let dialects = all_dialects_where(|d| d.supports_python_style_lambda_functions());
+    dialects.verified_expr("list_transform([1, 2, 3], lambda x : x + 1)");
+    dialects.verified_expr("list_filter([1, 3, 1, 5], lambda x, i : x > i)");
+
+    // Dialects that support arrow lambdas but not the Python-style keyword form
+    // must not treat `lambda` as the start of a lambda expression. The
+    // unreserved `lambda` keyword is instead parsed as an identifier, so the
+    // following parameter token is unexpected.
+    let arrow_only = all_dialects_where(|d| {
+        d.supports_lambda_functions() && !d.supports_python_style_lambda_functions()
+    });
+    assert_eq!(
+        ParserError::ParserError("Expected: ), found: x".to_string()),
+        arrow_only
+            .parse_sql_statements("SELECT list_filter([1, 3, 1, 5], lambda x, i : x > i)")
+            .unwrap_err()
+    );
+}
+
+#[test]
 fn test_select_from_first() {
     let dialects = all_dialects_where(|d| d.supports_from_first_select());
     let q1 = "FROM capitals";
